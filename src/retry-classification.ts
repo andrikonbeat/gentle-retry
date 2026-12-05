@@ -3,6 +3,7 @@ export type TransientFailureKind =
 	| "timeout"
 	| "connection"
 	| "gateway"
+	| "overloaded"
 	| "degraded_function"
 	| "incomplete_stream"
 	| "content_safety_screening";
@@ -12,6 +13,7 @@ export const TRANSIENT_FAILURE_LABEL: Record<TransientFailureKind, string> = {
 	timeout: "timeout",
 	connection: "connection error",
 	gateway: "HTTP 502 / gateway error",
+	overloaded: "HTTP 503 / overloaded",
 	degraded_function: "degraded function",
 	incomplete_stream: "incomplete stream",
 	content_safety_screening: "content safety screening unavailable",
@@ -28,6 +30,12 @@ const TIMEOUT_PATTERN = /\b(timed[_\s-]?out|timeout|ETIMEDOUT|UND_ERR_CONNECT_TI
 const CONNECTION_PATTERN = /\b(connection[_\s-]?error|connection[_\s-]?(?:reset|closed|aborted|refused)|dropped[_\s-]?connection|ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ENOTFOUND|EAI_AGAIN|socket[_\s-]?hang[_\s-]?up)\b/i;
 
 const GATEWAY_PATTERN = /\b(502\b|bad[_\s-]?gateway|gateway[_\s-]?timeout)\b/i;
+
+// HTTP 503 means the server is temporarily unable to handle the request, and
+// routers report queue saturation explicitly (max_wait_ms, "Overloaded").
+// A bare "service unavailable" without a 503 status stays non-classifiable:
+// the reconnect feature owns the offline wait for that wording.
+const OVERLOADED_PATTERN = /\b(503\b|overloaded|max[_\s-]?wait[_\s-]?ms|server[_\s-]?overloaded|try[_\s-]?again[_\s-]?later)\b/i;
 
 const DEGRADED_FUNCTION_PATTERN = /\bDEGRADED\b[\s\S]*?\bfunction\b[\s\S]*?\bcannot[_\s-]?be[_\s-]?invoked\b/i;
 
@@ -95,5 +103,7 @@ export function classifyTransientFailure(errorMessage: string): TransientFailure
 	if (GATEWAY_PATTERN.test(errorMessage)) return "gateway";
 	if (INCOMPLETE_STREAM_PATTERN.test(errorMessage)) return "incomplete_stream";
 	if (CONTENT_SAFETY_SCREENING_PATTERN.test(errorMessage)) return "content_safety_screening";
+	// Checked after content safety: that 503 body also contains "503".
+	if (OVERLOADED_PATTERN.test(errorMessage)) return "overloaded";
 	return undefined;
 }

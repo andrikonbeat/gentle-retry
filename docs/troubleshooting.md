@@ -34,8 +34,10 @@ OpenCode 2 also share the project policy at
 individual fields from that shared policy.
 
 The plugin retries transient failures, including HTTP 503 responses with
-`content safety screening is temporarily unavailable`. Optional attempt and
-elapsed-time limits are enforced independently per OpenCode session.
+`content safety screening is temporarily unavailable` and HTTP 503 overload
+responses (`Overloaded`, `Service Unavailable`, router `max_wait_ms` queue
+saturation). Optional attempt and elapsed-time limits are enforced
+independently per OpenCode session.
 
 OpenCode owns restart continuation. The plugin sends no continuation prompt
 and does not restart or synthesize a session. OpenCode's hard retry ceiling
@@ -152,6 +154,9 @@ retry budget, and only for transient causes:
 - HTTP 429 or any message that reads as a rate limit or throttle.
 - A timeout, a deadline, a dropped connection, or a connection error.
 - HTTP 502 or Bad Gateway.
+- HTTP 503 overload: `Service Unavailable`, `Overloaded`, or router queue
+  saturation such as `queue max_wait_ms limit reached` (also inside the
+  `Retry failed after N attempts` wrapper).
 - A stream that ended without `finish_reason`.
 - HTTP 400 only when the message says `DEGRADED function cannot be invoked`.
 
