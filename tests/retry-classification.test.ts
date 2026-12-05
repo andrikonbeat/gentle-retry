@@ -73,6 +73,22 @@ const BARE_TRANSIENT_CASES: Array<[string, TransientFailureKind]> = [
 	["terminated: read ETIMEDOUT", "timeout"],
 ];
 
+const ROUTER_OVERLOAD_BODY = JSON.stringify({
+	message: 'router policy class "default" queue max_wait_ms limit reached (current=15001, limit=15000)',
+	type: "Overloaded",
+	code: 503,
+	details: { policy_class: "default", limit_kind: "max_wait_ms", current: 15001, limit: 15000 },
+});
+
+const OVERLOADED_CASES: Array<[string, TransientFailureKind]> = [
+	[`Error: Retry failed after 3 attempts: 503: ${ROUTER_OVERLOAD_BODY}`, "overloaded"],
+	[`503: ${ROUTER_OVERLOAD_BODY}`, "overloaded"],
+	["Error: 503 Service Unavailable", "overloaded"],
+	["Error: HTTP 503", "overloaded"],
+	['503: {"type":"Overloaded","code":503}', "overloaded"],
+	["router policy queue max_wait_ms limit reached", "overloaded"],
+];
+
 test("classifies HTTP 429 and rate limit variants as rate_limit", () => {
 	for (const msg of RATE_LIMIT_CASES) {
 		const result = classifyTransientFailure(msg);
@@ -111,6 +127,23 @@ test("classifies every exact requested transient failure", () => {
 	for (const [message, expected] of REQUESTED_TRANSIENT_CASES) {
 		assert.equal(classifyTransientFailure(message), expected, message);
 	}
+});
+
+test("classifies HTTP 503 overload and router queue saturation as overloaded", () => {
+	for (const [message, expected] of OVERLOADED_CASES) {
+		assert.equal(classifyTransientFailure(message), expected, message);
+	}
+});
+
+test("content-safety HTTP 503 stays content_safety_screening, not overloaded", () => {
+	assert.equal(
+		classifyTransientFailure('Error: 503: {"message":"content safety screening is temporarily unavailable"}'),
+		"content_safety_screening",
+	);
+	assert.equal(
+		classifyTransientFailure('Error: Retry failed after 3 attempts: 503: {"message":"content safety screening is temporarily unavailable"}'),
+		"content_safety_screening",
+	);
 });
 
 test("classifies both bare and retry-wrapper forms of the requested failures", () => {
